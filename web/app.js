@@ -12,7 +12,7 @@ const SCHEMA = 1;
 const TRADE_LIMIT = 170;
 const LIVE_REFRESH_MS = 5 * 60 * 1000;
 const EDGE_PX = 16;
-const PG = { profile: 0, coll: 1, home: 2, relics: 3, vendors: 4 }; // bottom bar, left to right
+const PG = { profile: 0, coll: 1, relics: 2, home: 3 }; // bottom bar, left to right: You, Collection, Relics, Schedule
 const PAGE_MAIN = PG.coll;
 
 const THEMES = [
@@ -37,14 +37,14 @@ const SHOW_SWITCHES = [
   ["get", "Acquisition source"],
   ["whatsnew", "What's new pop-up"],
 ];
-const START_PAGES = [[PG.home, "Home"], [PG.coll, "Collection"], [PG.relics, "Relics"], [PG.vendors, "Vendors"], [PG.profile, "Profile"]];
+const START_PAGES = [[PG.home, "Schedule"], [PG.coll, "Collection"], [PG.relics, "Relics"], [PG.profile, "You"]];
 const CATS = [
   ["all", "All"], ["warframes", "Warframes"], ["weapons", "Weapons"], ["vehicles", "Vehicles"], ["archweapons", "Arch-weapons"],
   ["companions", "Companions"], ["modweapons", "Modular weapons"], ["modcompanions", "Modular companions"], ["amps", "Amps"], ["tauron", "Tauron Strikes"],
 ];
 const CAT_LABEL = Object.fromEntries(CATS);
 const CAT_INTRO = {
-  all: "Everything that counts toward mastery. Base holds the regular versions and their variants; Prime holds every Prime set. Tap an item for its own page, or its star to follow it on Home.",
+  all: "Everything that counts toward mastery. Base holds the regular versions and their variants; Prime holds every Prime set. Tap an item for its own page, or its star to add it to your Favorites.",
   warframes: "Every Warframe. Tap a card's parts as you collect them, then Mastered once it's rank 30.",
   weapons: "Primary, Secondary and Melee weapons. Variants like MK1, Vandal, Wraith and Kuva sit in their base weapon's card.",
   vehicles: "Archwings, Necramechs, K-Drives and the Railjack's Plexus.",
@@ -66,7 +66,7 @@ const RAR_CHANCE = { C: "25.3% → 16.7%", U: "11% → 20%", R: "2% → 10%" };
 const DEFAULT_SETTINGS = {
   theme: "orokin-dark", farm: "both", mainSort: "type", collapsed: {}, mainOpen: {}, slotOpen: {}, runsOpen: {}, rotOpen: {}, hideVend: {},
   show: { mods: true, chances: true, vaulted: true, resurgence: true, variants: true, oracle: true, tips: true, get: true, whatsnew: true },
-  reduceMotion: false, compact: false, textSize: 100, startPage: 2, fissMode: "normal", collMode: "all", starOnly: false, nav2: 1,
+  reduceMotion: false, compact: false, textSize: 100, startPage: 3, fissMode: "normal", collMode: "all", starOnly: false, nav2: 1, nav3: 1,
 };
 const native = window.WRC || null; // Android bridge, absent in a normal browser
 
@@ -116,8 +116,12 @@ function normaliseState(s) {
   s = s && typeof s === "object" ? s : {};
   const st = { ...(s.settings || {}) };
   if (s.settings && !st.nav2) { // 1.0's four swipe pages: Rotating, Relic Runs, Favorites, Main
-    st.startPage = { 0: PG.vendors, 1: PG.relics, 2: PG.coll, 3: PG.home }[st.startPage] ?? PG.home;
+    st.startPage = { 0: 4, 1: 3, 2: 1, 3: 2 }[st.startPage] ?? 2; // as 1.1 numbered its pages
     st.nav2 = 1;
+  }
+  if (s.settings && !st.nav3) { // 1.1's five tabs to 1.2's four: Home and Vendors both become Schedule
+    st.startPage = { 0: PG.profile, 1: PG.coll, 2: PG.home, 3: PG.relics, 4: PG.home }[st.startPage] ?? PG.home;
+    st.nav3 = 1;
   }
   return {
     ticks: s.ticks || {}, stars: s.stars || {}, mastered: s.mastered || {}, alerts: s.alerts || {},
@@ -620,11 +624,11 @@ function rowHTML(e) {
   return `<div class="crow${st.m ? " m" : ""}${st.done && !st.m ? " done" : ""}" data-row="${esc(e.key)}">
     <button class="cmain" data-open="${esc(e.key)}"><span class="ctl"><b>${esc(e.n)}</b><span class="cc">${b || esc(st.txt)}</span></span>${st.tot && !st.m ? `<span class="rbar"><i style="width:${Math.max(2, pct)}%"></i></span>` : ""}</button>
     ${ready ? `<button class="chip build" data-build="${(e.items.find(readyToBuild) || it).id}">Building</button>` : ""}${!e.g ? vwHTML(it) : ""}
-    <button class="star${on ? " on" : ""}" data-star="${esc(e.key)}" aria-label="${on ? "Unstar" : "Star"} ${esc(e.n)}" aria-pressed="${on}">${starSvg(on)}</button></div>`;
+    <button class="star${on ? " on" : ""}" data-star="${esc(e.key)}" aria-label="${on ? "Remove " + esc(e.n) + " from Favorites" : "Add " + esc(e.n) + " to Favorites"}" aria-pressed="${on}">${starSvg(on)}</button></div>`;
 }
 function listHTML(items) {
   const entries = sortEntries(entriesOf(items));
-  if (!entries.length) return `<p class="empty">${mainQuery ? "Nothing matches that search." : S().starOnly ? "Nothing starred here yet. Tap the star on any item." : "Nothing left here. Everything's mastered!"}</p>`;
+  if (!entries.length) return `<p class="empty">${mainQuery ? "Nothing matches that search." : S().starOnly ? "No favorites here yet. Tap the star on any item." : "Nothing left here. Everything's mastered!"}</p>`;
   let h = "";
   const ready = entries.filter(entryReady);
   if (ready.length) h += `<h2 class="sec rtbsec">Ready to build</h2><div class="rows">${ready.map(rowHTML).join("")}</div>`;
@@ -643,7 +647,7 @@ function renderMain() {
   $("#collCnt").textContent = ALL.length ? mgCount(pool).txt : "";
   $("#catIntro").textContent = CAT_INTRO[mainCat] || "";
   const cats = catsWithItems(); if (!cats.some(([k]) => k === mainCat)) mainCat = "all";
-  $("#catChips").innerHTML = `<button class="chip star-chip" data-staronly aria-pressed="${!!S().starOnly}">${STAR_SVG}Starred</button>`
+  $("#catChips").innerHTML = `<button class="chip star-chip" data-staronly aria-pressed="${!!S().starOnly}">${STAR_SVG}Favorites</button>`
     + cats.filter(([k]) => k !== "all").map(([k, l]) => `<button class="chip" data-cat="${k}" aria-pressed="${mainCat === k}">${l}</button>`).join("");
   document.querySelectorAll("[data-cmode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.cmode === (S().collMode || "all")));
   // Weapons and Arch-weapons can be narrowed to one slot
@@ -738,9 +742,12 @@ function properName(raw) {
   const names = tradeNames();
   return names.find(n => n.toLowerCase() === q) || names.find(n => n.toLowerCase().startsWith(q)) || names.find(n => n.toLowerCase().includes(q)) || null;
 }
+// trade chat links a whole set by its plain name: [Volt Prime], not [Volt Prime Set]
+const chatName = n => n.replace(/ Set$/, "");
+const chatToken = (n, c) => `[${chatName(n)}]${c > 1 ? ` x${c}` : ""}`;
 function splitMsgs(prefix, tokens) {
   const msgs = []; let cur = [];
-  const wrap = list => `${prefix} ${list.join(" ")}`;
+  const wrap = list => `${prefix} ${list.join(" ")} PMO`;
   tokens.forEach(t => { if (cur.length && wrap([...cur, t]).length > TRADE_LIMIT) { msgs.push(wrap(cur)); cur = [t]; } else cur.push(t); });
   if (cur.length) msgs.push(wrap(cur));
   return msgs;
@@ -750,8 +757,8 @@ const msgListHTML = msgs => `<div class="tlist">${msgs.map((t, i) => `<div class
 function renderBuilder() {
   if (!$("#tbOut")) return;
   document.querySelectorAll("[data-tbmode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tbmode === tb.mode));
-  $("#tbChips").innerHTML = tb.list.map(([n, c], i) => `<span class="tbchip">[${esc(n)}]${c > 1 ? ` x${c}` : ""}<button data-tbdel="${i}" aria-label="Remove ${esc(n)}">×</button></span>`).join("");
-  $("#tbOut").innerHTML = tb.list.length ? msgListHTML(splitMsgs(tb.mode, tb.list.map(([n, c]) => c > 1 ? `[${n}] x${c}` : `[${n}]`))) : "";
+  $("#tbChips").innerHTML = tb.list.map(([n, c], i) => `<span class="tbchip">${esc(chatToken(n, c))}<button data-tbdel="${i}" aria-label="Remove ${esc(n)}">×</button></span>`).join("");
+  $("#tbOut").innerHTML = tb.list.length ? msgListHTML(splitMsgs(tb.mode, tb.list.map(([n, c]) => chatToken(n, c)))) : "";
 }
 function bindTradeBuilder() {
   const inp = $("#tbIn");
@@ -774,22 +781,14 @@ function bindTradeBuilder() {
 function tradeMessages() {
   const m = new Map();
   starred().filter(it => active(it) && it.src !== "other").forEach(it => missing(it).forEach(p => m.set(p.full, (m.get(p.full) || 0) + p.n)));
-  const tokens = [...m.entries()].map(([n, c]) => c > 1 ? `[${n}] x${c}` : `[${n}]`);
-  const msgs = []; let cur = [];
-  const wrap = list => `WTB ${list.join(" ")} PMO`;
-  tokens.forEach(t => {
-    if (cur.length && wrap([...cur, t]).length > TRADE_LIMIT) { msgs.push(wrap(cur)); cur = [t]; }
-    else cur.push(t);
-  });
-  if (cur.length) msgs.push(wrap(cur));
-  return msgs;
+  return splitMsgs("WTB", [...m.entries()].map(([n, c]) => chatToken(n, c)));
 }
 function renderTrade() {
   if (!$("#trade")) return;
   const msgs = tradeMessages();
   if ($("#tradeCnt")) $("#tradeCnt").textContent = msgs.length;
   $("#trade").innerHTML = msgs.length ? msgListHTML(msgs)
-    : `<p class="empty">${starred().length ? "Nothing missing on your starred Primes." : "Star some Primes and their missing parts show up here."}</p>`;
+    : `<p class="empty">${starred().length ? "Nothing missing on your favorite Primes." : "Add some Primes to your Favorites and their missing parts show up here."}</p>`;
 }
 
 /* ---------- PAGE: RELICS ---------- */
@@ -840,15 +839,15 @@ function renderRuns() {
       : !list.length ? `<p class="empty">No ${sp ? "Steel Path " : ""}fissures in the feed right now.</p>`
       : `<div class="fiss">${list.map(f => fissRowHTML(f)).join("")}</div>`) + `</section>`;
   h += `<section class="pcard hvcard"><div class="pchead"><span class="lbl">High value</span><label class="mini-tgl">Owned only<input type="checkbox" id="hvOwned"${own ? " checked" : ""}></label></div>
-    <p class="secsub">Relics that hold parts for two or more different starred items.</p>`
+    <p class="secsub">Relics that hold parts for two or more of your favorites.</p>`
     + (hv.length ? hv.map(([r, l]) => {
       const n = state.relicCounts[r] || 0, k = new Set(l.map(x => x.it)).size;
-      return `<div class="hvrow"><div class="hvt"><button class="relbtn" data-relic="${esc(r)}">${esc(r)}</button>${n ? `<span class="owned">${n} owned</span>` : ""}<span class="st ${stCls(r)}">${statusLabel(r)}</span><span class="hvn">${k} starred items</span></div>
+      return `<div class="hvrow"><div class="hvt"><button class="relbtn" data-relic="${esc(r)}">${esc(r)}</button>${n ? `<span class="owned">${n} owned</span>` : ""}<span class="st ${stCls(r)}">${statusLabel(r)}</span><span class="hvn">${k} favorites</span></div>
         <div class="hvp">${l.sort((a, b) => RAR_ORDER[a.rar] - RAR_ORDER[b.rar] || a.full.localeCompare(b.full)).map(p => esc(p.full) + (p.rar === "R" ? " (Rare)" : "")).join(" · ")}</div></div>`;
-    }).join("") : `<p class="empty">${starItems.length < 2 ? "Star at least two items to find relics that cover more than one."
-      : own && !haveCounts ? "Import your relics under Profile › Import data to see which ones you own."
-      : own && hvAll.length ? "None of the relics you own hold parts for more than one of your starred items."
-      : "No relic holds parts for more than one of your starred items."}</p>`) + `</section>`;
+    }).join("") : `<p class="empty">${starItems.length < 2 ? "Add at least two items to your Favorites to find relics that cover more than one."
+      : own && !haveCounts ? "Import your relics under You › Import data to see which ones you own."
+      : own && hvAll.length ? "None of the relics you own hold parts for more than one of your favorites."
+      : "No relic holds parts for more than one of your favorites."}</p>`) + `</section>`;
   const allRm = needMap(ITEMS.filter(active));
   h += `<button class="pcard linkrow" data-sub="missing"><span><b>Every missing part</b><small>${Object.keys(allRm).length} relics hold a part you need, and the best one for each</small></span>${CHEV}</button>`;
   h += `<footer>Drop chance per refinement: Common 25.33% Intact → 16.67% Radiant · Uncommon 11% → 20% · Rare 2% → 10%. Vaulted relics can be traded with other players, or bought from Varzia when they're in Prime Resurgence.</footer>`;
@@ -901,59 +900,59 @@ function circuitWeek(choices) {
   const wk = Math.floor((Date.now() - Date.UTC(2026, 9, 19)) / (7 * 864e5));
   return (((7 + wk) % 9) + 9) % 9 + 1;
 }
-function rotSection(key, title, sub, note, body) { // closed the first time, then as you left it
-  if (S().hideVend[key]) return "";
-  return `<details class="vrow" data-rot="${key}"${S().rotOpen[key] ? " open" : ""}><summary><span class="vn"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${note ? `<em class="vt">${note}</em>` : ""}</summary><div class="rbody">${body}</div></details>`;
-}
 function nextWeeklyReset(now = new Date()) {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7));
   return d.getTime();
 }
 const whenText = ms => { try { return new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
-function renderRotating() {
-  const el = $("#rotating"); if (!el) return;
-  const now = Date.now(), L = LIVE;
-  let h = `<header class="phead"><div class="ptitle"><h1>Vendors</h1></div><div class="updated"></div><p>Vendors and rewards that change. Tap one to open it. Pull down to refresh.</p></header>`;
-  if (!L) { el.innerHTML = h + `<p class="empty">Live vendor info shows here once the app can reach the worldstate.</p>`; renderUpdated(); return; }
+/* Vendors live on Schedule as "Live now" tiles; each opens its own page (1.1 had a Vendors tab).
+   vendorInfo builds both: the tile's few words and the page's full contents. */
+function renderRotating() { if (subIs("vendor")) renderSub(); }
+function vendorInfo() {
+  const now = Date.now(), L = LIVE, out = {};
+  if (!L) return out;
   const needRel = new Set(Object.keys(needMap(starred().filter(active))));
-  const row = (n, pr) => `<div class="rrow"><span class="pn">${esc(n)}${needRel.has((RELIC_RE.exec(n) || []).slice(1).join(" ")) ? ` <span class="flag need">starred</span>` : ""}</span>${pr ? `<span class="pr">${pr}</span>` : ""}</div>`;
+  const row = (n, pr) => `<div class="rrow"><span class="pn">${esc(n)}${needRel.has((RELIC_RE.exec(n) || []).slice(1).join(" ")) ? ` <span class="flag need">favorite</span>` : ""}</span>${pr ? `<span class="pr">${pr}</span>` : ""}</div>`;
   const msg = t => `<div class="rlist"><span class="secsub" style="margin:0">${t}</span></div>`;
+  const foot = `Live info from the worldstate (PC and crossplay, which includes Xbox). Gold "favorite" tags mark relics with parts for your favorites.`;
   const b = L.baro;
-  if (b && !S().hideVend.baro) {
+  if (b) {
     const here = baroHere(b, now), soon = !here && b.activation > now;
     const inv = here && b.inventory && b.inventory.length
       ? `<details class="vinv"${S().rotOpen.baroInv ? " open" : ""} data-rot="baroInv"><summary>His stock · ${b.inventory.length} item${b.inventory.length === 1 ? "" : "s"}</summary><div class="rlist">${b.inventory.map(x => row(x.n, [x.ducats ? `${x.ducats} ducats` : "", x.credits ? `${Number(x.credits).toLocaleString()} cr` : ""].filter(Boolean).join(" · "))).join("")}</div></details>`
       : here ? msg("No inventory in the feed yet.") : "";
-    h += `<section class="pcard baro"><div class="pchead"><span class="lbl">Void Trader</span><em class="pnote">${here ? "leaves in" : soon ? "arrives in" : ""}</em></div>
+    out.baro = { title: "Void Trader", cls: "baro", big: here ? shortUntil(b.expiry) : soon ? shortUntil(b.activation) : "—", small: here ? "until he leaves" : soon ? "until he arrives" : "No visit in the feed",
+      body: `<section class="pcard baro"><div class="pchead"><span class="lbl">Void Trader</span><em class="pnote">${here ? "leaves in" : soon ? "arrives in" : ""}</em></div>
       <div class="bbig"><span class="bcount">${here ? shortUntil(b.expiry) : soon ? shortUntil(b.activation) : "—"}</span><span class="when">${esc(here ? `until ${whenText(b.expiry)}` : soon ? whenText(b.activation) : "")}</span></div>
-      <div class="vline">Baro Ki'Teer · ${here ? "at" : "next at"} <b>${esc(b.location || "a relay")}</b></div>${inv}${ducatHTML()}</section>`;
+      <div class="vline">Baro Ki'Teer · ${here ? "at" : "next at"} <b>${esc(b.location || "a relay")}</b></div>${inv}${ducatHTML()}</section>`, foot };
   }
-  let rows = "";
-  const deals = (L.darvo || []).filter(d => !d.expiry || d.expiry > now);
-  rows += rotSection("darvo", "Darvo's Deal", "", deals[0] && deals[0].expiry ? shortUntil(deals[0].expiry) : "", deals.length ? deals.map(d => {
-    const off = d.orig ? Math.round(100 - 100 * d.sale / d.orig) : 0;
-    return `<div class="vline"><div class="big">${esc(d.n)}</div></div><div class="rlist"><div class="rrow"><span class="pn">${d.sale} platinum${d.orig ? ` <span class="sub" style="margin:0">(was ${d.orig}, ${off}% off)</span>` : ""}</span></div>${d.total ? `<div class="rrow"><span class="pn">${Math.max(0, d.total - (d.sold || 0))} of ${d.total} left</span></div>` : ""}</div>`;
-  }).join("") : msg("No daily deal in the feed right now."));
+  const deals = (L.darvo || []).filter(d => !d.expiry || d.expiry > now), d0 = deals[0];
+  out.darvo = { title: "Darvo's Deal", name: d0 ? esc(d0.n) : "No deal", small: d0 ? [d0.orig ? `−${Math.round(100 - 100 * d0.sale / d0.orig)}%` : "", d0.expiry ? shortUntil(d0.expiry) : ""].filter(Boolean).join(" · ") : "Not in the feed",
+    body: `<section class="pcard">${deals.length ? deals.map(d => {
+      const off = d.orig ? Math.round(100 - 100 * d.sale / d.orig) : 0;
+      return `<div class="pchead"><span class="lbl">Today's deal</span>${d.expiry ? `<em class="pnote">${shortUntil(d.expiry)} left</em>` : ""}</div><div class="vline"><div class="big">${esc(d.n)}</div></div><div class="rlist"><div class="rrow"><span class="pn">${d.sale} platinum${d.orig ? ` <span class="sub" style="margin:0">(was ${d.orig}, ${off}% off)</span>` : ""}</span></div>${d.total ? `<div class="rrow"><span class="pn">${Math.max(0, d.total - (d.sold || 0))} of ${d.total} left</span></div>` : ""}</div>`;
+    }).join("") : msg("No daily deal in the feed right now.")}</section>`, foot };
   const t = L.teshin;
-  rows += rotSection("teshin", "Teshin", "Steel Path Honors", t && t.expiry ? shortUntil(t.expiry) : "", t
-    ? `<div class="vline"><div class="big">${esc(t.n || "Unknown")}</div></div><div class="rlist">${t.cost ? `<div class="rrow"><span class="pn">${t.cost} Steel Essence</span></div>` : ""}<span class="secsub" style="margin:0">The weekly rotating item in his Steel Path Honors shop.</span></div>`
-    : msg("His weekly item isn't in the feed right now."));
-  const c = L.circuit;
-  rows += rotSection("circuit", "Steel Path Circuit", `Incarnon Genesis · Week ${circuitWeek(c)}`, shortUntil(nextWeeklyReset()), c && c.length
-    ? `<div class="rlist">${c.map(n => { const pr = BYNAME[n + " Prime"]; return `<div class="rrow"><span class="pn">${esc(n)} Incarnon Genesis${pr && state.stars[pr.id] ? ` <span class="flag need">starred Prime</span>` : ""}</span></div>`; }).join("")}<span class="secsub" style="margin:4px 0 0">This week's Incarnon Genesis choices from the Steel Path Circuit in Duviri.</span></div>`
-    : msg("This week's choices aren't in the feed right now."));
-  const v = L.varzia;
-  rows += rotSection("varzia", "Varzia", "Prime Resurgence", v && v.expiry ? shortUntil(v.expiry) : "", v && v.inventory && v.inventory.length ? (() => {
-    const rel = v.inventory.filter(x => RELIC_RE.test(x.n)), other = v.inventory.filter(x => !RELIC_RE.test(x.n));
-    return `<div class="rlist">${other.map(x => row(x.n)).join("")}${rel.length ? `<div class="group" style="padding:6px 0 0">Relics</div>` + rel.map(x => row(x.n)).join("") : ""}</div>`;
-  })() : msg("Her stock isn't in the live feed right now."));
-  if (rows) h += `<section class="pcard vlist">${rows}</section>`;
-  el.innerHTML = h + `<footer>Live info from the worldstate (PC and crossplay, which includes Xbox). Gold "starred" tags mark relics with parts for your starred items.</footer>`;
-  renderUpdated();
+  out.teshin = { title: "Teshin", name: t ? esc(t.n || "Unknown") : "Not in the feed", small: t && t.expiry ? `${shortUntil(t.expiry)} left` : "Steel Path Honors",
+    body: `<section class="pcard"><div class="pchead"><span class="lbl">Steel Path Honors</span>${t && t.expiry ? `<em class="pnote">${shortUntil(t.expiry)} left</em>` : ""}</div>${t
+      ? `<div class="vline"><div class="big">${esc(t.n || "Unknown")}</div></div><div class="rlist">${t.cost ? `<div class="rrow"><span class="pn">${t.cost} Steel Essence</span></div>` : ""}<span class="secsub" style="margin:0">The weekly rotating item in his Steel Path Honors shop.</span></div>`
+      : msg("His weekly item isn't in the feed right now.")}</section>`, foot };
+  const c = L.circuit, wk = circuitWeek(c);
+  out.circuit = { title: "Steel Path Circuit", lbl: "SP Circuit", name: `Week ${wk}`, small: `${shortUntil(nextWeeklyReset())} left`,
+    body: `<section class="pcard"><div class="pchead"><span class="lbl">Incarnon Genesis · Week ${wk}</span><em class="pnote">${shortUntil(nextWeeklyReset())} left</em></div>${c && c.length
+      ? `<div class="rlist">${c.map(n => { const pr = BYNAME[n + " Prime"]; return `<div class="rrow"><span class="pn">${esc(n)} Incarnon Genesis${pr && state.stars[pr.id] ? ` <span class="flag need">favorite Prime</span>` : ""}</span></div>`; }).join("")}<span class="secsub" style="margin:4px 0 0">This week's Incarnon Genesis choices from the Steel Path Circuit in Duviri.</span></div>`
+      : msg("This week's choices aren't in the feed right now.")}</section>`, foot };
+  const v = L.varzia, vi = v && v.inventory || [];
+  out.varzia = { title: "Varzia", name: vi.length ? `${vi.filter(x => !RELIC_RE.test(x.n)).length || vi.length} items` : "Not in the feed", small: v && v.expiry ? `${shortUntil(v.expiry)} left` : "Prime Resurgence",
+    body: `<section class="pcard"><div class="pchead"><span class="lbl">Prime Resurgence</span>${v && v.expiry ? `<em class="pnote">${shortUntil(v.expiry)} left</em>` : ""}</div>${vi.length ? (() => {
+      const rel = vi.filter(x => RELIC_RE.test(x.n)), other = vi.filter(x => !RELIC_RE.test(x.n));
+      return `<div class="rlist">${other.map(x => row(x.n)).join("")}${rel.length ? `<div class="group" style="padding:6px 0 0">Relics</div>` + rel.map(x => row(x.n)).join("") : ""}</div>`;
+    })() : msg("Her stock isn't in the live feed right now.")}</section>`, foot };
+  return out;
 }
 
-/* ---------- MASTERY NUMBERS (Profile, Home, the Mastery page) ---------- */
+/* ---------- MASTERY NUMBERS (You and the Mastery page) ---------- */
 function mrStats() {
   let items = 0, n = 0;
   ALL.forEach(it => { if (state.mastered[it.id]) { items += masteryXP(it); n++; } });
@@ -964,49 +963,41 @@ function mrStats() {
 }
 
 /* ---------- PAGE: HOME ---------- */
-const GEAR_SVG = `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>`;
 const FOCUS_SVG = `<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>`;
-function checklistStats(sec) {
-  const base = CHECKLIST[sec].flatMap(([, list]) => list), mine = state.weekly.c.filter(x => x.sec === sec && x.text);
-  return { all: base.length + mine.length, done: base.filter(([id]) => wTicked(sec, id)).length + mine.filter(x => wTicked(sec, x.id)).length };
-}
 const miniBar = (got, tot, cls) => `<span class="bar${cls ? " " + cls : ""}"><i style="width:${tot ? Math.max(2, 100 * got / tot) : 0}%"></i></span>`;
 function renderHome(force) {
-  const el = $("#home"); if (!el) return;
+  const el = $("#home"), lo = $("#homeB"); if (!el) return;
   // don't wipe a relic name half typed into Focus mode when the live feed refreshes
   const ae = document.activeElement;
   if (!force && state.focus && ae && el.contains(ae) && ae.matches("input[type=text]")) return;
   document.body.classList.toggle("focusing", !!state.focus);
-  if (state.focus) { el.innerHTML = focusHTML(); return; }
-  let h = `<header class="phead"><div class="ptitle"><h1 class="brand">Relic Companion</h1><button class="iconbtn plain" data-act="settings" aria-label="Settings">${GEAR_SVG}</button></div><div class="updated"></div></header>`;
-  // Right now: live fissures your relics fit
-  const { list } = fissList("any"), rel = list.filter(f => f.cnt);
-  h += `<section class="pcard hot"><div class="pchead"><span class="lbl gold">Right now</span><button class="focusbtn" data-fx="start">${FOCUS_SVG}Focus mode</button></div>`
+  if (state.focus) { el.innerHTML = focusHTML(); lo.innerHTML = ""; return; }
+  const day = new Date().toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  let h = `<header class="phead"><div class="ptitle"><h1>Schedule</h1><button class="focusbtn" data-fx="start">${FOCUS_SVG}Focus mode</button></div><div class="hdate"><span>${esc(day)}</span><span class="updated"></span></div></header>`;
+  // Live now: one tile per vendor, each opening its own page
+  const vi = vendorInfo(), tiles = VENDORS.filter(([k]) => vi[k] && !S().hideVend[k]);
+  h += `<section class="live"><div class="lhead"><span class="lbl">Live now</span>${tiles.length ? `<small>Tap for details</small>` : ""}</div>`
+    + (!LIVE ? `<p class="empty">Live vendor info shows once the app can reach the worldstate.</p>`
+      : tiles.length ? `<div class="tiles">${tiles.map(([k]) => { const v = vi[k];
+        return `<button class="vtile${v.cls ? " " + v.cls : ""}" data-sub="vendor" data-arg="${k}"><span class="tlbl">${esc(v.lbl || v.title)}</span>${v.big ? `<span class="tbig">${v.big}</span>` : `<span class="tname">${v.name}</span>`}<small>${v.small}</small></button>`; }).join("")}</div>`
+      : `<p class="secsub">Every tile is switched off in Settings › Schedule.</p>`) + `</section>`;
+  el.innerHTML = h;
+  // under the checklist: fissures that fit your favorites, then the favorites themselves
+  const { list, starItems } = fissList("any"), rel = list.filter(f => f.cnt);
+  let b2 = `<section class="pcard hot"><div class="pchead"><span class="lbl">${starItems.length ? "Fissures for your favorites" : "Fissures for what you need"}</span></div>`
     + (!LIVE ? `<p class="empty">Live fissures show once the app can reach the worldstate.</p>`
-      : !rel.length ? `<p class="secsub" style="margin:0">No fissures fit your relics right now. Everything that's running is on the Relics page.</p>`
-      : `<div class="fiss">${rel.slice(0, 3).map(f => fissRowHTML(f)).join("")}</div>${rel.length > 3 ? `<button class="linkbtn more" data-go="${PG.relics}">${rel.length - 3} more on the Relics page</button>` : ""}`) + `</section>`;
-  // Void Trader and checklist side by side
-  const b = LIVE && LIVE.baro, here = b && baroHere(b), soon = b && !here && b.activation > Date.now();
-  const spares = Object.keys(state.partCounts || {}).length ? ducatSpares() : null;
-  const d = checklistStats("daily"), w = checklistStats("weekly");
-  h += `<div class="hgrid">
-    <button class="pcard tile" data-go="${PG.vendors}"><span class="lbl">Void Trader</span><span class="big baro">${here ? shortUntil(b.expiry) : soon ? shortUntil(b.activation) : "—"}</span>
-      <small>${here ? "until he leaves" : soon ? "until he arrives" : "No visit in the feed"}${spares ? ` · ${spares.length} spare part${spares.length === 1 ? "" : "s"} to trade` : ""}</small></button>
-    <button class="pcard tile" data-act="checklist"><span class="lbl">Checklist</span>
-      <span class="trow"><span>Daily</span><span>${d.done} / ${d.all}</span></span>${miniBar(d.done, d.all, "teal")}
-      <span class="trow"><span>Weekly</span><span>${w.done} / ${w.all}</span></span>${miniBar(w.done, w.all, "teal")}</button></div>`;
-  const m = mrStats();
-  h += `<button class="pcard tile wide" data-go="${PG.profile}"><span class="trow"><span class="lbl">Mastery Rank</span><b class="rank">${mrLabel(m.r)}</b></span>${miniBar(m.xp - m.lo, m.hi - m.lo)}<small>${(m.hi - m.xp).toLocaleString()} points to ${mrLabel(m.r + 1)}</small></button>`;
-  // Starred: closest to done first
+      : !rel.length ? `<p class="secsub" style="margin:0">No fissures fit right now. Everything that's running is on the Relics page.</p>`
+      : `<div class="fiss">${rel.slice(0, 3).map(f => fissRowHTML(f)).join("")}</div>`)
+    + (LIVE && list.length ? `<button class="linkbtn more" data-go="${PG.relics}">All ${list.length} fissures on Relics ›</button>` : "") + `</section>`;
   const st = sortStarred(entriesOf(ALL.filter(it => isStarred(it) && (it.grp ? true : active(it)))));
-  h += `<section class="pcard"><div class="pchead"><span class="lbl">Starred</span>${st.length ? `<button class="linkbtn" data-act="starred">See all</button>` : ""}</div>`
+  b2 += `<section class="pcard"><div class="pchead"><span class="lbl">Favorites</span>${st.length ? `<button class="linkbtn" data-act="starred">See all</button>` : ""}</div>`
     + (st.length ? `<div class="srows">${st.slice(0, 5).map(e => { const s = entryStat(e); return `<button class="srow" data-open="${esc(e.key)}"><span class="trow"><b>${esc(e.n)}</b><span>${esc(s.txt)}</span></span>${miniBar(s.got, s.tot)}</button>`; }).join("")}</div>`
-      : `<p class="secsub" style="margin:0">Tap the star on anything in Collection to follow it here.</p>`) + `</section>`;
-  el.innerHTML = h; renderUpdated();
+      : `<p class="secsub" style="margin:0">Tap the star on anything in Collection to add it to your Favorites.</p>`) + `</section>`;
+  lo.innerHTML = b2; renderUpdated();
 }
 const sortStarred = list => list.filter(e => !entryStat(e).m).sort((a, b) => favMissing(a) - favMissing(b) || a.n.localeCompare(b.n));
 
-/* ---------- PAGE: PROFILE ---------- */
+/* ---------- PAGE: YOU ---------- */
 const ICONS = {
   inv: `<path d="M4 7h16v13H4z"/><path d="M8 7V4h8v3"/>`, imp: `<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>`,
   trade: `<path d="M4 5h16v11H8l-4 4z"/>`, foundry: `<path d="M3 20V11l5 3v-3l5 3V5h4l1.5 15z"/><path d="M3 20h18"/><path d="M7 17h2M12 17h2"/>`,
@@ -1023,18 +1014,18 @@ function renderProfile() {
   const m = mrStats(), fc = foundryCounts();
   const rc = Object.values(state.relicCounts || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0), pc = Object.values(state.partCounts || {}).reduce((a, n) => a + (n > 0 ? n : 0), 0);
   const fbits = [fc.building && `${fc.building} building`, fc.ready && `${fc.ready} ready to build`, fc.built && `${fc.built} to master`].filter(Boolean);
-  el.innerHTML = `<header class="phead"><div class="ptitle"><h1>Profile</h1></div></header>
-    <button class="pcard hot mrcard" data-sub="mastery"><span class="lbl gold">Mastery Rank</span>
-      <span class="trow"><b class="rank big">${mrLabel(m.r)}</b><span class="mnext">→ ${mrLabel(m.r + 1)}</span></span>${miniBar(m.xp - m.lo, m.hi - m.lo, "thick")}
-      <small>${(m.hi - m.xp).toLocaleString()} points to go</small>
-      <span class="mrsplit"><span>Items (${m.n})</span><b>${m.items.toLocaleString()}</b><span>Star Chart + Steel Path</span><b>${(m.ex.sc + m.ex.sp).toLocaleString()}</b><span>Intrinsics</span><b>${(m.ex.rj + m.ex.dr).toLocaleString()}</b>${m.adj ? `<span>Matched to your game</span><b>${m.adj > 0 ? "+" : "−"}${Math.abs(m.adj).toLocaleString()}</b>` : ""}</span>
-      <span class="tapmore">Edit Star Chart, Intrinsics and Match my game ›</span></button>
+  el.innerHTML = `<header class="phead"><div class="ptitle"><h1>You</h1></div></header>
+    <button class="pcard hot mrcard" data-sub="mastery"><span class="trow"><span class="lbl gold">Mastery Rank</span><span class="tapmore">Edit ›</span></span>
+      <span class="trow"><b class="rank big">${mrLabel(m.r)}</b><span class="mnext">${(m.hi - m.xp).toLocaleString()} points to ${mrLabel(m.r + 1)}</span></span>${miniBar(m.xp - m.lo, m.hi - m.lo, "thick")}
+      <span class="mrsplit"><span>Items (${m.n})</span><b>${m.items.toLocaleString()}</b><span>Star Chart + Steel Path</span><b>${(m.ex.sc + m.ex.sp).toLocaleString()}</b><span>Intrinsics</span><b>${(m.ex.rj + m.ex.dr).toLocaleString()}</b>${m.adj ? `<span>Matched to your game</span><b>${m.adj > 0 ? "+" : "−"}${Math.abs(m.adj).toLocaleString()}</b>` : ""}</span></button>
+    <h2 class="plbl">Your stuff</h2>
     <div class="pcard list">${liRow(`data-act="inventory"`, "inv", "Inventory", rc || pc ? `${rc.toLocaleString()} relics · ${pc.toLocaleString()} Prime parts` : "Nothing imported yet")}
-      ${liRow(`data-sub="import"`, "imp", "Import data", "Relics, parts or the Codex")}
+      ${liRow(`data-sub="foundry"`, "foundry", "Foundry", fbits.join(" · ") || "Nothing building")}
       ${liRow(`data-sub="trade"`, "trade", "Trade chat shortcuts", "WTB and WTS messages")}
-      ${liRow(`data-sub="foundry"`, "foundry", "Foundry", fbits.join(" · ") || "Nothing building")}</div>
-    <div class="pcard list">${liRow(`data-act="settings"`, "set", "Settings", "Theme, text size, info switches")}
-      ${liRow(`data-act="backup"`, "bk", "Backup and codes", "Save, restore, enter a code")}</div>`;
+      ${liRow(`data-sub="import"`, "imp", "Import data", "Scan a recording or read the Codex")}</div>
+    <h2 class="plbl">App</h2>
+    <div class="pcard list">${liRow(`data-sub="settings"`, "set", "Settings", "Theme, text size, what's shown")}
+      ${liRow(`data-sub="backup"`, "bk", "Backup and codes", "Save, restore, enter a code")}</div>`;
 }
 
 /* ---------- SUB-PAGES (open over a page, with a back arrow) ---------- */
@@ -1060,7 +1051,7 @@ function importHTML() {
     <div class="scanmsg${SCAN_UI.bad ? " bad" : ""}" id="scanMsg" role="status">${esc(SCAN_UI.msg)}${SCAN_UI.busy ? ` <button class="linkbtn" id="scanCancel">Cancel</button>` : ""}</div>`;
 }
 function tradeHTML() {
-  return `<p class="secsub">Ready-made "want to buy" messages for the parts you're missing on starred Primes. Each stays under ${TRADE_LIMIT} characters.</p>
+  return `<p class="secsub">Ready-made "want to buy" messages for the parts you're missing on your favorite Primes. Each stays under ${TRADE_LIMIT} characters.</p>
     <div id="trade"></div>
     <h3 class="sub3">Write your own</h3>
     <p class="secsub">Type what you're after, one item at a time. Pick the proper name from the suggestions; the app adds the [brackets] and splits long lists to fit chat.</p>
@@ -1092,6 +1083,9 @@ const SUBS = {
   import: () => ({ title: "Import data", html: importHTML() }),
   trade: () => ({ title: "Trade chat shortcuts", html: tradeHTML(), after: () => { bindTradeBuilder(); renderTrade(); } }),
   foundry: () => ({ title: "Foundry", html: foundryHTML() }),
+  settings: () => ({ title: "Settings", html: settingsHTML(), act: `<button class="helpbtn" data-act="tour" aria-label="Show the tour again">?</button>` }),
+  backup: () => ({ title: "Backup and codes", html: backupHTML() }),
+  vendor: k => { const v = vendorInfo()[k]; return v ? { title: v.title, html: `<div class="vpage">${v.head || ""}${v.body}</div>${v.foot ? `<footer>${v.foot}</footer>` : ""}`, after: checkBaro } : null; },
 };
 function openSub(kind, arg) {
   SUB = { kind, arg };
@@ -1104,7 +1098,7 @@ function renderSub() {
   if (!SUB) return false;
   const r = SUBS[SUB.kind] && SUBS[SUB.kind](SUB.arg);
   if (!r) { closeSub(); return false; }
-  $("#subTitle").textContent = r.title; $("#subWrap").innerHTML = r.html;
+  $("#subTitle").textContent = r.title; $("#subWrap").innerHTML = r.html; $("#subAct").innerHTML = r.act || "";
   if (r.after) r.after();
   return true;
 }
@@ -1313,44 +1307,53 @@ function renderUpdated() { // short: "Updated 18 h ago" with a dot that turns am
 }
 
 /* ---------- DRAWER ---------- */
-function renderDrawer() {
+/* Settings and Backup and codes: two pages under You (1.1 had them in a side menu).
+   renderDrawer keeps its old name: hidden.js and inventory.js call it after a change. */
+function renderDrawer() { if (settingsOpen()) renderSub(); }
+function settingsHTML() {
   const st = S(), sd = specialDay();
   const sw = (k, l) => `<label class="tgl"><span>${l}</span><input type="checkbox" data-show="${k}"${st.show[k] ? " checked" : ""}></label>`;
   const vend = ([k, l]) => `<label class="tgl"><span>${l}</span><input type="checkbox" data-vend="${k}"${st.hideVend[k] ? "" : " checked"}></label>`;
-  $("#drawer").innerHTML = `<h2>Settings</h2>
-    <details class="dsec"><summary>Appearance</summary><div class="dbody">
-      <h4>Theme</h4>
+  return `<div class="setpage">
+    <h3>Appearance</h3><div class="pcard setcard">
       ${sd ? `<div class="sdnote">${sd.dev ? `${esc(sd.label)} theme is on from Dev tools. Pick Off there to get your theme back.` : `${esc(sd.label)} theme is on today. Your theme comes back tomorrow.`}</div>` : ""}
-      <div class="themes">${THEMES.map(([k, l, sw]) => `<button class="themebtn" data-theme-set="${k}" aria-pressed="${st.theme === k}"><span class="sw">${sw.map(c => `<i style="background:${c}"></i>`).join("")}</span>${l}</button>`).join("")}${hiddenThemeRows()}</div>
-      <h4>Display</h4>
+      <details class="dsec"${st.rotOpen.setThemes ? " open" : ""} data-rot="setThemes"><summary>Theme</summary><div class="dbody"><div class="themes">${THEMES.map(([k, l, sw]) => `<button class="themebtn" data-theme-set="${k}" aria-pressed="${st.theme === k}"><span class="sw">${sw.map(c => `<i style="background:${c}"></i>`).join("")}</span>${l}</button>`).join("")}${hiddenThemeRows()}</div></div></details>
       <div class="drow"><label for="tsize">Text size</label><input id="tsize" type="range" min="85" max="130" step="5" value="${st.textSize}"><output id="tsizeOut">${st.textSize}%</output></div>
       <label class="tgl"><span>Compact cards</span><input type="checkbox" data-disp="compact"${st.compact ? " checked" : ""}></label>
       <label class="tgl"><span>Reduce motion</span><input type="checkbox" data-disp="reduceMotion"${st.reduceMotion ? " checked" : ""}></label>
-    </div></details>
-    <details class="dsec"><summary>Accessibility</summary><div class="dbody">
-      <h4>Info shown</h4>
+    </div>
+    <h3>Shown on screen</h3><div class="pcard setcard">
       ${SHOW_SWITCHES.map(([k, l]) => sw(k, l)).join("")}
       <p class="always">Always shown: current fissures, relic rarity badges and Incarnon info. Variant info always shows inside the Incarnon &amp; variants dropdown. Oracle text is the explanations under page titles and at the bottom of pages.</p>
-      <h4>Vendors</h4>
+    </div>
+    <h3>Schedule</h3><div class="pcard setcard">
+      <div class="drow"><label for="startSel">Open the app on</label><select id="startSel" class="dsel">${START_PAGES.map(([v, l]) => `<option value="${v}"${+st.startPage === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <h4>Live now tiles</h4>
       ${VENDORS.map(vend).join("")}
       <h4>Best farm source</h4>
       <div class="seg"><button data-farm="rates" aria-pressed="${st.farm === "rates"}">By the Rates</button><button class="mid" data-farm="both" aria-pressed="${st.farm === "both"}" aria-label="Both">Both</button><button data-farm="community" aria-pressed="${st.farm === "community"}">Community-Driven</button></div>
       <p class="seghelp">${{ rates: "The best mission for each relic, worked out from DE's drop tables.", community: "The farm players recommend.", both: "By the Rates on top, Community-Driven below. When they agree it shows once." }[st.farm]}</p>
-    </div></details>
-    ${devSecHTML()}
-    <div class="spacer"></div>
-    <h3 id="codeSec">Enter code</h3>
-    <div class="codebox"><input id="codeIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Code"><button class="chip" id="codeBtn">Unlock</button></div>
-    <div class="codemsg" id="codeMsg" role="status"></div>
-    ${soundRow()}
-    <div class="drow"><label for="startSel">Start page</label><select id="startSel" class="dsel">${START_PAGES.map(([v, l]) => `<option value="${v}"${+st.startPage === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="backup" id="bkSec"><h3>Backup / restore</h3>
-      <div class="controls"><button class="chip" id="bkCopy">Copy backup code</button><button class="chip" id="bkSave">Save backup file</button></div>
+    </div>
+    <div class="controls"><button class="chip danger" id="clearBtn">Clear data</button></div>
+    <p class="fanline">${native && native.version ? `Version ${esc(native.version())} · ` : ""}Fan-made app, not affiliated with Digital Extremes. Warframe is a trademark of Digital Extremes Ltd.</p>
+  </div>`;
+}
+function backupHTML() {
+  return `<div class="setpage">
+    <h3>Save a backup</h3><div class="pcard setcard" id="bkSec">
+      <p class="always" style="margin-top:0">Your ticks are saved on this phone only. Save a backup to move them to a new phone.</p>
+      <div class="controls"><button class="chip" id="bkSave">Save backup file</button><button class="chip" id="bkCopy">Copy backup code</button></div>
+    </div>
+    <h3>Restore</h3><div class="pcard setcard">
       <textarea id="bkIn" placeholder="Paste a backup code here to restore" spellcheck="false"></textarea>
       <div class="controls"><button class="chip ghost" id="bkRestore">Restore</button><label class="chip ghost filechip">Restore from file<input type="file" accept=".txt,text/plain" id="bkFile" hidden></label><span class="toast" data-toast></span></div>
-      <div class="controls"><button class="chip danger" id="clearBtn">Clear data</button></div>
-      <p class="fanline">${native && native.version ? `Version ${esc(native.version())} · ` : ""}Fan-made app, not affiliated with Digital Extremes. Warframe is a trademark of Digital Extremes Ltd.</p></div>
-    <button class="helpbtn" id="tourBtn" aria-label="Show the tour again">?</button>`;
+    </div>
+    <h3 id="codeSec">Enter a code</h3><div class="pcard setcard">
+      <div class="codebox"><input id="codeIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Code"><button class="chip" id="codeBtn">Unlock</button></div>
+      <div class="codemsg" id="codeMsg" role="status"></div>
+    </div>
+    ${devSecHTML()}
+  </div>`;
 }
 const VENDORS = [["baro", "Void Trader"], ["darvo", "Darvo's Deal"], ["teshin", "Teshin (Steel Path Honors)"], ["circuit", "Steel Path Circuit"], ["varzia", "Varzia"]];
 async function saveBackupFile(btn) {
@@ -1389,7 +1392,7 @@ function showInventory() {
     const at = state.scanAt[invTab], file = state.scanFiles[invTab];
     const total = all.reduce((a, [, n]) => a + n, 0);
     $("#invSum").innerHTML = all.length ? `${all.length} ${isR ? "relic" : "part"}${all.length === 1 ? "" : "s"} · ${total} in total${file ? `<br><span class="sub" style="margin:0">${esc(file)}${at ? `, scanned ${ago(at)}` : ""}</span>` : ""}` : "";
-    if (!all.length) { $("#invList").innerHTML = `<p class="empty">Nothing imported yet. Upload a recording of your ${isR ? "relics" : "parts"} under Profile › Import data.</p>`; return; }
+    if (!all.length) { $("#invList").innerHTML = `<p class="empty">Nothing imported yet. Upload a recording of your ${isR ? "relics" : "parts"} under You › Import data.</p>`; return; }
     if (!rows.length) { $("#invList").innerHTML = `<p class="empty">Nothing matches that search.</p>`; return; }
     let h = "", grp = null;
     rows.forEach(([k, n]) => {
@@ -1524,8 +1527,17 @@ function decorate(sd) {
   if (decoFor === key) return;
   decoFor = key;
   document.querySelectorAll(".snow,.buddy,.bdbanner").forEach(e => e.remove());
-  stopFall(); stopD77();
+  stopFall(); stopD77(); stopBday();
   if (!sd) return;
+  const bk = BDAY[sd.theme];
+  if (bk) {
+    startBday(bk);
+    const ck = `${sd.id}-${localDay()}`; // the confetti greets the day's first launch
+    if (!S().reduceMotion && (sd.dev || localStorage.getItem("wrc-bdconf") !== ck)) {
+      if (!sd.dev) try { localStorage.setItem("wrc-bdconf", ck); } catch (e) {}
+      setTimeout(() => confettiBurst(bk), document.getElementById("intro") ? 2000 : 300);
+    }
+  }
   if (FALL[sd.fx]) startFall(sd.fx);
   if (sd.fx === "d77") { startD77(sd.sub); if (!sd.sub && !$("#intro") && !$("#modal") && !d77Asked) setTimeout(showD77Picker, 500); }
   if (sd.fx === "snow") document.body.insertAdjacentHTML("beforeend", `<div class="snow" aria-hidden="true"></div>`);
@@ -1537,7 +1549,7 @@ function decorate(sd) {
   const yk = `${sd.id}-${new Date().getFullYear()}`;
   if (sd.banner && (sd.dev || !state.banners[yk])) { // a Dev tools preview doesn't use up the real day's banner
     if (!sd.dev) { state.banners[yk] = 1; save(); }
-    document.body.insertAdjacentHTML("beforeend", `<div class="bdbanner" role="status">${esc(sd.banner)}<button aria-label="Dismiss" data-bdclose>×</button></div>`);
+    document.body.insertAdjacentHTML("beforeend", `<div class="bdbanner${bk ? " bd-" + bk : ""}" role="status">${esc(sd.banner)}<button aria-label="Dismiss" data-bdclose>×</button></div>`);
     document.querySelector("[data-bdclose]").addEventListener("click", e => e.target.parentElement.remove());
   }
 }
@@ -1725,30 +1737,123 @@ function stopD77() {
 function showD77Picker() {
   d77Asked = true;
   const cur = d77Pick();
-  $("#modalRoot").innerHTML = `<div class="modal d77pick" id="modal"><article class="card"><div class="chead" style="cursor:default"><div class="name">Choose your Light</div><div class="meta"><span class="tag">7/7</span><span class="cnt">Your pick themes the app for the rest of today</span></div></div>
+  $("#modalRoot").innerHTML = `<div class="modal d77pick" id="modal"><article class="card"><div class="chead" style="cursor:default"><div class="name d77greet">Eyes up, Guardian</div><div class="meta"><span class="tag">7/7</span><span class="cnt">Choose your Light. It themes the app for the rest of today.</span></div></div>
     <div class="mbody"><div class="subgrid">${D77.map(([k, n, line, c]) => `<button class="subpick${cur === k ? " on" : ""}" data-d77="${k}" style="--c0:${c[0]};--c1:${c[1]};--c2:${c[2]}"><span class="sw"><i></i><i></i><i></i></span><b>${n}</b><small>${line}</small></button>`).join("")}</div>
-    <p class="secsub" style="margin:10px 0 0">Changed your mind? Tap the little floating buddy to pick again.</p></div></article></div>`;
+    <p class="secsub" style="margin:10px 0 0">Changed your mind? Tap the little buddy on the bottom bar to pick again.</p></div></article></div>`;
 }
 function pickD77(k) {
   state.d77 = { day: localDay(), pick: k }; save(); closeModal();
   decoFor = undefined; applyTheme(); renderDrawer();
-  document.querySelectorAll(".bdbanner").forEach(e => e.remove());
-  document.body.insertAdjacentHTML("beforeend", `<div class="bdbanner d77banner" role="status">Eyes up, Guardian<button aria-label="Dismiss" data-bdclose>×</button></div>`);
-  const bn = $(".d77banner");
-  bn.querySelector("[data-bdclose]").addEventListener("click", () => bn.remove());
-  setTimeout(() => { bn.classList.add("out"); setTimeout(() => bn.remove(), 600); }, 6000);
 }
-function confettiBurst() {
-    const cols = ["#ff3fa4", "#3ff0ff", "#b6ff3f", "#ffd23f", "#a35cff"];
+/* ---------- BIRTHDAYS ----------
+   Birthday 1 (sd-b1): gem shards tumbling and glinting behind the pages (Citrine), a violet antimatter
+   ripple where you tap (Nova), a gem sparkle on each tick. Birthday 2 (sd-b2): frost creeping in from the
+   corners and ice crystals forming (Frost), a yellow speed streak when you swipe pages and a little
+   spark where you tap (Volt), a burst of frost on each tick. */
+const BDAY = { "sd-b1": "gems", "sd-b2": "frost" };
+const GEM_SVG = (a, b) => `<svg viewBox="0 0 24 26"><path d="M12 1 22 8 18.5 24h-13L2 8z" fill="${a}"/><path d="M12 1 16 8 12 24 8 8z" fill="${b}" opacity=".55"/>
+  <path d="M2 8h20M12 1 8 8l4 16 4-16zM5.5 24 8 8M18.5 24 16 8" stroke="rgba(255,255,255,.45)" stroke-width=".7" fill="none"/><path d="M12 1 2 8 8 8z" fill="#fff" opacity=".28"/></svg>`;
+const SPARK_SVG = c => `<svg viewBox="0 0 20 20"><path d="M10 0c.8 6 3.2 8.4 10 10-6.8 1.6-9.2 4-10 10-.8-6-3.2-8.4-10-10C6.8 8.4 9.2 6 10 0z" fill="${c}"/></svg>`;
+const FLAKE_SVG = c => `<svg viewBox="0 0 24 24" stroke="${c}" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M12 2l-2.4 2.4M12 2l2.4 2.4M12 22l-2.4-2.4M12 22l2.4-2.4"/></svg>`;
+const BOLT_SVG = c => `<svg viewBox="0 0 16 24"><path d="M10 0 1 14h6l-2 10 10-15H8.5z" fill="${c}"/></svg>`;
+const CONF_SHAPES = {
+  gems: [c => GEM_SVG(c, "#ffffff"), c => `<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${c}"/><circle cx="5" cy="5" r="2" fill="#fff" opacity=".7"/></svg>`, SPARK_SVG],
+  frost: [FLAKE_SVG, BOLT_SVG, SPARK_SVG],
+};
+let bdTimers = [], bdOff = [];
+function startBday(kind) {
+  const sky = document.createElement("div");
+  sky.className = "fxbg bdsky bd-" + kind; sky.setAttribute("aria-hidden", "true");
+  document.body.prepend(sky);
+  const still = S().reduceMotion;
+  if (kind === "gems") {
+    // shards spread over the screen, each drifting and slowly turning; a glint as it faces you
+    const cols = [["#2fc4e0", "#a98bff"], ["#4fe6d6", "#d9fffb"], ["#8f6bff", "#4fe6d6"], ["#1aa7b8", "#c7b0ff"]];
+    for (let i = 0; i < 16; i++) {
+      const [a, b] = cols[i % cols.length], d = rnd(12, 22);
+      const g = document.createElement("i"); g.className = "shard";
+      g.style.cssText = `left:${(i % 4) * 25 + rnd(1, 20)}vw;top:${Math.floor(i / 4) * 24 + rnd(2, 18)}vh;--sz:${rnd(18, 40)}px;--d:${d}s;--dd:${rnd(26, 46)}s;--delay:-${rnd(0, d)}s;--dx:${rnd(-40, 40)}px;--dy:${rnd(-50, 30)}px;--r0:${rnd(0, 360)}deg;opacity:${rnd(.7, 1).toFixed(2)}`;
+      g.innerHTML = `<span class="tumble">${GEM_SVG(a, b)}</span><span class="glint">${SPARK_SVG("#ffffff")}</span>`;
+      sky.appendChild(g);
+    }
+  }
+  if (kind === "frost") {
+    // frost creeps in from each corner, branch by branch, then lingers
+    ["tl", "tr", "bl", "br"].forEach(c => { const f = document.createElement("div"); f.className = "frostc " + c; f.innerHTML = frostSVG(still); sky.appendChild(f); });
+    if (!still) {
+      const every = (fn, a, b) => { const go = () => bdTimers.push(setTimeout(() => { if (!document.hidden) fn(); go(); }, rnd(a, b))); go(); };
+      every(() => { // an ice crystal forms, holds, then melts away
+        const x = document.createElement("i"); x.className = "crystal";
+        x.style.cssText = `left:${rnd(8, 88)}vw;top:${rnd(12, 80)}vh;--sz:${rnd(22, 46)}px;--rot:${rnd(0, 60)}deg`;
+        x.innerHTML = crystalSVG(); sky.appendChild(x); setTimeout(() => x.remove(), 9000);
+      }, 2500, 6000);
+      // Volt: swiping between pages leaves a quick yellow speed streak
+      const pages = $("#pages"); let last = pages.scrollLeft, lastAt = 0;
+      const onScroll = () => {
+        const dx = pages.scrollLeft - last; last = pages.scrollLeft;
+        if (Math.abs(dx) < 4 || Date.now() - lastAt < 450) return; lastAt = Date.now();
+        for (let i = 0; i < 4; i++) {
+          const st = document.createElement("i"); st.className = "streak" + (dx < 0 ? " rev" : "");
+          st.style.cssText = `top:${rnd(10, 90)}vh;--len:${rnd(90, 200)}px;--delay:${(i * .05).toFixed(2)}s`; sky.appendChild(st); setTimeout(() => st.remove(), 800);
+        }
+      };
+      pages.addEventListener("scroll", onScroll, { passive: true }); bdOff.push(() => pages.removeEventListener("scroll", onScroll));
+    }
+  }
+  if (!still) { // Nova's ripple or Volt's spark, right where you tap a card or button
+    const onTap = e => {
+      if (!e.target.closest("button, .pcard, .card .chead, .chip, a, label, [data-act], [data-sub], [data-page]")) return;
+      const fx = document.createElement("i"); fx.className = kind === "gems" ? "tapring" : "tapspark";
+      fx.style.cssText = `left:${e.clientX}px;top:${e.clientY}px`;
+      if (kind === "frost") fx.innerHTML = Array.from({ length: 5 }, () => `<b style="--ang:${rnd(0, 360)}deg;--dist:${rnd(10, 20)}px"></b>`).join("");
+      document.body.appendChild(fx); setTimeout(() => fx.remove(), 600);
+    };
+    document.addEventListener("pointerdown", onTap, { passive: true }); bdOff.push(() => document.removeEventListener("pointerdown", onTap));
+  }
+}
+function frostSVG(still) { // branching ice, drawn outward from the corner
+  const segs = [];
+  const grow = (x, y, ang, len, depth, t0) => {
+    if (depth > 3 || len < 6) return;
+    const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
+    segs.push({ d: `M${x.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}`, w: Math.max(.5, 2.4 - depth * .5), t0, t: len / 9 });
+    const kids = depth < 2 ? 2 : 1;
+    for (let k = 1; k <= kids; k++) {
+      const f = k / (kids + .4), bx = x + Math.cos(ang) * len * f, by = y + Math.sin(ang) * len * f, side = k % 2 ? 1 : -1;
+      grow(bx, by, ang + side * (Math.PI / 3) * rnd(.8, 1.1), len * rnd(.38, .55), depth + 1, t0 + len * f / 9);
+    }
+    grow(x2, y2, ang + rnd(-.25, .25), len * .6, depth + 1, t0 + len / 9);
+  };
+  for (let i = 0; i < 3; i++) grow(0, 0, (Math.PI / 2) * (.18 + i * .32) + rnd(-.08, .08), rnd(80, 120), 0, i * 1.5);
+  return `<svg viewBox="0 0 230 230">${segs.map(g => `<path d="${g.d}" pathLength="1" stroke-width="${g.w.toFixed(2)}"${still ? "" : ` style="animation-delay:${g.t0.toFixed(2)}s;animation-duration:${Math.max(1, g.t).toFixed(2)}s"`}/>`).join("")}</svg>`;
+}
+const crystalSVG = () => `<svg viewBox="-12 -12 24 24">${[0, 60, 120, 180, 240, 300].map(a => `<g transform="rotate(${a})"><path d="M0 0V-10.5M0 -5 -2.6 -7.6M0 -5 2.6 -7.6M0 -8 -1.6 -9.6M0 -8 1.6 -9.6" pathLength="1"/></g>`).join("")}</svg>`;
+function bdayTick(el) {
+  const kind = BDAY[document.body.dataset.theme]; if (!kind || S().reduceMotion || !el.getBoundingClientRect) return;
+  const r = el.getBoundingClientRect(); if (!r.width) return;
+  const fx = document.createElement("i"); fx.className = "tickfx " + kind;
+  fx.style.cssText = `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px`;
+  fx.innerHTML = kind === "gems" ? `<span class="star">${SPARK_SVG("#d9fffb")}</span>` + Array.from({ length: 6 }, (_, i) => `<b style="--ang:${i * 60 + rnd(-12, 12)}deg;--dist:${rnd(14, 22)}px;--c:${i % 2 ? "#a98bff" : "#4fe6d6"}"></b>`).join("")
+    : `<span class="ring"></span>` + Array.from({ length: 6 }, (_, i) => `<b style="--ang:${i * 60 + 30}deg;--dist:${rnd(13, 19)}px"></b>`).join("");
+  document.body.appendChild(fx); setTimeout(() => fx.remove(), 700);
+}
+function stopBday() {
+  bdTimers.forEach(clearTimeout); bdTimers = []; bdOff.forEach(f => f()); bdOff = [];
+  document.querySelectorAll(".bdsky, .tickfx, .tapring, .tapspark").forEach(e => e.remove());
+}
+function confettiBurst(kind) {
+    const cols = kind === "gems" ? ["#4fe6d6", "#a98bff", "#d9fffb", "#2fc4e0", "#c7b0ff"] : kind === "frost" ? ["#cfeeff", "#ffffff", "#f5d83a", "#ff8a3d", "#6fd0ff"] : ["#ff3fa4", "#3ff0ff", "#b6ff3f", "#ffd23f", "#a35cff"];
     for (let i = 0; i < 70; i++) {
       const c = document.createElement("i");
-      c.className = "confetti";
-      c.style.cssText = `left:${Math.random() * 100}vw;background:${cols[i % cols.length]};--dx:${(Math.random() - .5) * 120}px;--rot:${360 + Math.random() * 720}deg;--dur:${2 + Math.random() * 1.8}s;--delay:${Math.random() * .6}s`;
+      c.className = "confetti" + (kind ? " shape" : "");
+      const col = cols[i % cols.length];
+      if (kind) c.innerHTML = CONF_SHAPES[kind][i % CONF_SHAPES[kind].length](col);
+      c.style.cssText = `left:${Math.random() * 100}vw;${kind ? "" : `background:${col};`}--dx:${(Math.random() - .5) * 120}px;--rot:${360 + Math.random() * 720}deg;--dur:${2 + Math.random() * 1.8}s;--delay:${Math.random() * .6}s`;
       document.body.appendChild(c);
       setTimeout(() => c.remove(), 5000);
     }
 }
-function blinkBuddy() { buddyReact("blink"); }
+function blinkBuddy(el) { buddyReact("blink"); if (el) bdayTick(el); }
 /* The 7/7 buddy reacts: blink on a tick, a spin on Mastered, a hop on Building, a wiggle on a star */
 function buddyReact(kind) {
   const b = document.querySelector(".buddy"); if (!b) return;
@@ -1857,7 +1962,7 @@ function showTierRelics(tier) {
   const starItems = starred().filter(active), nm = needMap(starItems.length ? starItems : ITEMS.filter(active));
   const list = Object.keys(nm).filter(r => obtainable(r) && (tier === "Omnia" || tierOf(r) === tier)).sort(relicSort);
   $("#modalRoot").innerHTML = `<div class="modal" id="modal"><article class="card relcard"><div class="chead" style="cursor:default"><div class="ctop"><div class="name">${esc(tier)} relics</div></div>
-    <div class="meta"><span class="tag">${list.length} to crack</span><span class="cnt">for your ${starItems.length ? "starred items" : "unmastered Primes"}</span></div></div>
+    <div class="meta"><span class="tag">${list.length} to crack</span><span class="cnt">for your ${starItems.length ? "favorites" : "unmastered Primes"}</span></div></div>
     <div class="mbody">${list.map(r => `<div class="part"><b><button class="relbtn" data-relic="${esc(r)}">${esc(r)}</button>${ownRel(r)}</b>${nm[r].sort((a, b) => RAR_ORDER[b.rar] - RAR_ORDER[a.rar]).map(x =>
       `<div class="rrow"><span class="pn">${esc(x.full)}</span><span class="rar ${x.rar}">${RAR[x.rar]}</span></div>`).join("")}</div>`).join("") || `<p class="secsub">Nothing in this tier right now.</p>`}</div>
     <button class="builtbtn" data-close>Close</button></article></div>`;
@@ -1879,21 +1984,21 @@ const closeModal = () => { $("#modalRoot").innerHTML = ""; const f = modalOnClos
 /* ---------- TOUR + WHAT'S NEW ---------- */
 const TOUR = [
   ["Welcome to Relic Companion", "Track everything that counts toward mastery: the parts you still need, which relics drop them, and where to farm them."],
-  ["The bottom bar", "<b>Home</b> sits in the middle with what matters right now. <b>Collection</b> holds everything that gives mastery, <b>Relics</b> has live fissures and what to crack, <b>Vendors</b> has Baro and the weekly rotations, and <b>Profile</b> has your Mastery Rank, inventory and settings."],
-  ["Star, tick, tap", "Tap the star on anything in Collection to follow it on Home. Tap an item for its own page: tick parts as you get them, and see its relics and best farms."],
-  ["Focus mode", "Starting a relic mission? Tap <b>Focus mode</b> on Home, type the squad's relics, then pick the reward you got. Endless runs log every round and give you a summary to check at the end."],
-  ["Keep your progress safe", "Swipe in from the right edge for your daily and weekly checklist. Ticks are saved on this phone: use <b>Profile › Backup and codes</b> to move them to a new phone. To see this tour again, tap the <b>?</b> at the bottom of Settings."],
+  ["The bottom bar", "<b>You</b> has your Mastery Rank, inventory and settings. <b>Collection</b> holds everything that gives mastery. <b>Relics</b> has live fissures and what to crack. <b>Schedule</b> is where the app opens: what's live, your checklist and your favorites."],
+  ["Favorite, tick, tap", "Tap the star on anything in Collection to add it to your Favorites. Tap an item for its own page: tick parts as you get them, and see its relics and best farms."],
+  ["Focus mode", "Starting a relic mission? Tap <b>Focus mode</b> on Schedule, type the squad's relics, then pick the reward you got. While a run is going, the Schedule tab turns into Focus. Endless runs log every round and give you a summary to check at the end."],
+  ["Keep your progress safe", "Your daily and weekly checklist is on Schedule. Ticks are saved on this phone: use <b>You › Backup and codes</b> to move them to a new phone. To see this tour again, tap the <b>?</b> at the top of Settings."],
 ];
 /* Update WHATS_NEW with each APK release: friends see it once after updating. */
 const WHATS_NEW = {
-  id: "2026-11-v1.1",
+  id: "2026-12-v1.2",
   items: [
-    "Version 1.1: a new layout. The bottom bar has Profile, Collection, Home, Relics and Vendors, with Home in the middle.",
-    "Home shows what matters right now: fissures your relics fit, Baro's countdown, your checklist, Mastery Rank and starred items.",
-    "Focus mode: enter the squad's relics and pick the reward you got. Endless missions log every round, with a summary you can fix before saving.",
-    "Collection is one list with All, Base and Prime, a Starred filter and category chips. Tap anything for its own page.",
-    "Profile holds Mastery Rank, Inventory, Import data, Trade chat shortcuts and a Foundry page. Settings is just settings now.",
-    "Relics shows every active fissure at once, and Vendors puts the Void Trader up top with his Ducat list.",
+    "Version 1.2: four tabs, You, Collection, Relics and Schedule. Schedule replaces Home and is still where the app opens.",
+    "Vendors live on Schedule as tiles. Tap one for its details, like Baro's Ducat list.",
+    "Your daily and weekly checklist is right on Schedule: no more swiping in from the edge.",
+    "Settings is a page under You, with Backup and codes beside it.",
+    "Starred items are now called Favorites.",
+    "Trade chat messages link a set by its plain name, like [Volt Prime], and end with PMO.",
   ],
 };
 function showTour() {
@@ -1982,13 +2087,13 @@ function bindContent(root) {
     const mid = t.dataset.m;
     if (mid) { // a modular piece: its tick is Mastered
       const snap = snapState(), it = BYID[mid];
-      if (t.checked) { state.mastered[mid] = 1; blinkBuddy(); } else delete state.mastered[mid];
+      if (t.checked) { state.mastered[mid] = 1; blinkBuddy(t); } else delete state.mastered[mid];
       save(); refreshCards(mid); queueDerived();
       offerUndo(`${it ? it.n : "Item"} ${t.checked ? "marked mastered" : "unmarked"}`, snap); return;
     }
     const u = t.dataset.u; if (!u) return;
     const id = t.dataset.it, it = BYID[id], hadB = !!(state.building[id] || state.built[id]);
-    if (t.checked) { state.ticks[u] = 1; blinkBuddy(); } else { delete state.ticks[u]; clearBuild(id); }
+    if (t.checked) { state.ticks[u] = 1; blinkBuddy(t); } else { delete state.ticks[u]; clearBuild(id); }
     save(); refreshCards(id); queueDerived();
     if (it && hadB && !t.checked && subIs("item")) setTimeout(renderSub, 350);
   });
@@ -2000,7 +2105,7 @@ function bindContent(root) {
     const act = t.closest("[data-act]");
     if (act) { doAct(act.dataset.act); return; }
     const sb = t.closest("[data-sub]");
-    if (sb) { openSub(sb.dataset.sub); return; }
+    if (sb) { openSub(sb.dataset.sub, sb.dataset.arg); return; }
     const star = t.closest("[data-star]");
     if (star) {
       const id = star.dataset.star;
@@ -2097,9 +2202,9 @@ function bindContent(root) {
   });
 }
 function doAct(a) {
-  if (a === "settings") { setDrawer(true); return; }
-  if (a === "backup") { setDrawer(true); setTimeout(() => { const el = $("#codeSec"); if (el) el.scrollIntoView({ block: "start", behavior: S().reduceMotion ? "auto" : "smooth" }); }, 280); return; }
-  if (a === "checklist") { setWeekly(true); return; }
+  if (a === "settings") { openSub("settings"); return; }
+  if (a === "backup") { openSub("backup"); return; }
+  if (a === "tour") { closeSub(); setTimeout(showTour, 250); return; }
   if (a === "inventory") { showInventory(); return; }
   if (a === "starred") { S().starOnly = true; mainCat = "all"; save(); renderMain(); goPage(PG.coll, true); $("#pg-coll").scrollTop = 0; }
 }
@@ -2130,15 +2235,14 @@ function bindEvents() {
   });
   $("#subBack").addEventListener("click", closeSub);
   $("#bnav").addEventListener("click", e => { const b = e.target.closest("[data-page]"); if (b) goPage(+b.dataset.page, true); });
-  $("#scrim").addEventListener("click", () => { setDrawer(false); setWeekly(false); });
-  $("#modalRoot").addEventListener("click", e => {
+    $("#modalRoot").addEventListener("click", e => {
     const sp = e.target.closest("[data-d77]"); if (sp) { pickD77(sp.dataset.d77); return; }
     if (e.target.id === "modal" || e.target.closest("[data-close]")) { closeModal(); return; }
     const rb = e.target.closest("[data-relic]"); if (rb && !e.target.closest(".relcard .ctop")) { showRelic(rb.dataset.relic); return; }
     const op = e.target.closest("[data-open]"); if (op) { closeModal(); openSub("item", op.dataset.open); }
   });
 
-  const dr = $("#drawer");
+  const dr = $("#subWrap"); // Settings and Backup and codes are sub-pages now
   dr.addEventListener("click", async e => {
     const th = e.target.closest("[data-theme-set]");
     if (th) { S().theme = th.dataset.themeSet; save(); applyTheme(); dr.querySelectorAll("[data-theme-set]").forEach(b => b.setAttribute("aria-pressed", b === th)); return; }
@@ -2156,7 +2260,6 @@ function bindEvents() {
       } else { msg.className = "codemsg bad"; msg.textContent = "This code is invalid."; }
       return;
     }
-    if (e.target.id === "tourBtn") { setDrawer(false); setTimeout(showTour, 250); return; }
     if (e.target.id === "clearBtn") { setDrawer(false); setTimeout(showClear, 250); return; }
     if (e.target.id === "bkCopy") {
       const code = await makeBackup(); const ok = await copyText(code);
@@ -2175,7 +2278,7 @@ function bindEvents() {
     const t = e.target;
     if (t.dataset.show) { S().show[t.dataset.show] = t.checked; save(); applyDisplay(); renderOpenCards(); return; }
     if (t.dataset.disp) { S()[t.dataset.disp] = t.checked; save(); applyDisplay(); return; }
-    if (t.dataset.vend) { if (t.checked) delete S().hideVend[t.dataset.vend]; else S().hideVend[t.dataset.vend] = 1; save(); renderRotating(); return; }
+    if (t.dataset.vend) { if (t.checked) delete S().hideVend[t.dataset.vend]; else S().hideVend[t.dataset.vend] = 1; save(); renderHome(); return; }
     if (t.id === "bkFile" && t.files && t.files[0]) {
       const f = t.files[0]; t.value = "";
       f.text().then(txt => { $("#bkIn").value = txt.trim(); say($("#bkRestore"), "Loaded. Tap Restore to use it"); });
@@ -2187,7 +2290,7 @@ function bindEvents() {
     if (e.target.id !== "tsize") return;
     S().textSize = +e.target.value; $("#tsizeOut").textContent = e.target.value + "%"; save(); applyDisplay();
   });
-  bindSoundPicker(dr); bindDevTools(dr);
+  bindDevTools(dr);
   dr.addEventListener("keydown", e => { if (e.target.id === "codeIn" && e.key === "Enter") $("#codeBtn").click(); });
 }
 function renderOpenCards() { expanded.forEach(id => refreshCards(id)); }
@@ -2199,7 +2302,7 @@ function bindUpArrow() {
   b.id = "upBtn"; b.className = "upbtn"; b.setAttribute("aria-label", "Back to top"); b.innerHTML = "↑";
   document.body.appendChild(b);
   const cur = () => SUB ? $("#subBody") : document.querySelectorAll(".page")[page];
-  const check = () => { const p = cur(); b.classList.toggle("show", !!p && p.scrollTop > 900 && !drawerOpen && !weeklyOpen); };
+  const check = () => { const p = cur(); b.classList.toggle("show", !!p && p.scrollTop > 900); };
   document.querySelectorAll(".page, #subBody").forEach(p => p.addEventListener("scroll", check, { passive: true }));
   b.addEventListener("click", () => { const p = cur(); if (p) p.scrollTo({ top: 0, behavior: S().reduceMotion ? "auto" : "smooth" }); });
   window.__upCheck = check;
@@ -2222,16 +2325,16 @@ function bindPages() {
   window.addEventListener("resize", () => { p.scrollLeft = page * p.clientWidth; });
 }
 
-/* ---------- PULL TO REFRESH (Home, Relics and Vendors) ---------- */
+/* ---------- PULL TO REFRESH (Schedule and Relics) ---------- */
 function bindPullRefresh() {
-  ["#pg-vendors", "#pg-relics", "#pg-home"].forEach(sel => {
+  ["#pg-relics", "#pg-home"].forEach(sel => {
     const pg = $(sel);
     const tip = document.createElement("div");
     tip.className = "ptr"; tip.setAttribute("aria-hidden", "true");
     pg.prepend(tip);
     let y0 = null, x0 = 0, pull = 0, busy = false;
     pg.addEventListener("touchstart", e => {
-      if (busy || pg.scrollTop > 0 || drawerOpen || weeklyOpen || (sel === "#pg-home" && state.focus)) { y0 = null; return; }
+      if (busy || pg.scrollTop > 0 || SUB || (sel === "#pg-home" && state.focus)) { y0 = null; return; }
       y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; pull = 0;
     }, { passive: true });
     pg.addEventListener("touchmove", e => {
@@ -2254,72 +2357,14 @@ function bindPullRefresh() {
   });
 }
 
-/* ---------- SIDE PANELS: settings (left) and checklist (right) ---------- */
-let drawerOpen = false, weeklyOpen = false;
-function setDrawer(open) {
-  drawerOpen = open;
-  if (open && weeklyOpen) setWeekly(false);
-  if (open) renderMR();
-  document.body.classList.toggle("drawer-open", open);
-  $("#drawer").style.transform = ""; $("#scrim").style.opacity = "";
-  if (!open) document.activeElement && document.activeElement.blur && document.activeElement.blur();
-}
-function setWeekly(open) {
-  weeklyOpen = open;
-  if (open && drawerOpen) setDrawer(false);
-  if (open) renderWeekly();
-  document.body.classList.toggle("weekly-open", open);
-  $("#weekly").style.transform = ""; $("#scrim").style.opacity = "";
-  if (!open) document.activeElement && document.activeElement.blur && document.activeElement.blur();
-}
-function bindDrawerGesture() {
-  const dr = $("#drawer"), wk = $("#weekly"), sc = $("#scrim");
-  let mode = null, x0 = 0, y0 = 0, w = 0, dx = 0;
-  document.addEventListener("touchstart", e => {
-    const t = e.touches[0]; if (!t || e.touches.length > 1) return;
-    x0 = t.clientX; y0 = t.clientY; dx = 0; mode = null;
-    if ($("#modal")) return;
-    const none = !drawerOpen && !weeklyOpen;
-    if (none && x0 <= EDGE_PX && !e.target.closest(".menubtn")) { mode = "lopen"; w = dr.offsetWidth; }
-    else if (none && x0 >= innerWidth - EDGE_PX && !e.target.closest(".menubtn")) { mode = "ropen"; w = wk.offsetWidth; }
-    else if (drawerOpen && (e.target.closest("#drawer") || e.target === sc)) { mode = "lclose?"; w = dr.offsetWidth; }
-    else if (weeklyOpen && (e.target.closest("#weekly") || e.target === sc)) { mode = "rclose?"; w = wk.offsetWidth; }
-    if (mode === "lopen" || mode === "ropen") { document.body.classList.add("dragging"); e.preventDefault(); }
-  }, { passive: false, capture: true });
-  document.addEventListener("touchmove", e => {
-    if (!mode) return;
-    const t = e.touches[0]; dx = t.clientX - x0;
-    if (mode.endsWith("?")) {
-      if (Math.abs(t.clientY - y0) > Math.abs(dx) + 6) { mode = null; return; }
-      if (mode === "lclose?" && dx < -10) mode = "lclose";
-      else if (mode === "rclose?" && dx > 10) mode = "rclose";
-      else return;
-      document.body.classList.add("dragging");
-    }
-    e.preventDefault();
-    let el, off;
-    if (mode === "lopen") { el = dr; off = Math.min(0, dx - w); }
-    else if (mode === "lclose") { el = dr; off = Math.min(0, dx); }
-    else if (mode === "ropen") { el = wk; off = Math.max(0, w + dx); }
-    else { el = wk; off = Math.max(0, dx); }
-    el.style.transform = `translateX(${off}px)`;
-    sc.style.opacity = String(1 - Math.abs(off) / w);
-    sc.style.pointerEvents = "auto";
-  }, { passive: false, capture: true });
-  const end = () => {
-    if (!mode || mode.endsWith("?")) { mode = null; return; }
-    document.body.classList.remove("dragging"); sc.style.pointerEvents = "";
-    if (mode === "lopen") setDrawer(dx > w * 0.3);
-    else if (mode === "lclose") setDrawer(dx > -w * 0.3);
-    else if (mode === "ropen") setWeekly(-dx > w * 0.3);
-    else setWeekly(dx < w * 0.3);
-    mode = null;
-  };
-  document.addEventListener("touchend", end, { capture: true });
-  document.addEventListener("touchcancel", end, { capture: true });
+/* ---------- SETTINGS and BACKUP (pages under You; 1.1's side panels) ---------- */
+const settingsOpen = () => !!SUB && (SUB.kind === "settings" || SUB.kind === "backup");
+function setDrawer(open, which) { // name kept from the side-menu days: hidden.js and inventory.js call it
+  if (open) openSub(which || "settings");
+  else if (settingsOpen()) closeSub();
 }
 
-/* ---------- CHECKLIST (right panel) ----------
+/* ---------- CHECKLIST (on Schedule) ----------
    Ticks are stored with the reset period they were made in, so they clear on their
    own: daily at 00:00 UTC, weekly on Monday 00:00 UTC (Warframe's resets). */
 const CHECKLIST = {
@@ -2337,42 +2382,37 @@ function periodKey(sec, now = new Date()) {
   return utcDay(d);
 }
 const wTicked = (sec, id) => state.weekly.t[`${sec}:${id}`] === periodKey(sec);
-function resetNote(sec) { // Warframe resets at 00:00 UTC; say when that is on this phone
+function nextReset(sec) { // Warframe resets at 00:00 UTC: daily, and weekly on Monday
   const r = new Date(); r.setUTCHours(0, 0, 0, 0);
-  if (sec === "weekly") r.setUTCDate(r.getUTCDate() + ((8 - r.getUTCDay()) % 7 || 7)); // next Monday
-  const t = r.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  return sec === "daily" ? `Resets every day at ${t}.` : `Resets every ${r.toLocaleDateString(undefined, { weekday: "long" })} at ${t}.`;
+  if (sec === "weekly") r.setUTCDate(r.getUTCDate() + ((8 - r.getUTCDay()) % 7 || 7));
+  else r.setUTCDate(r.getUTCDate() + 1);
+  return r.getTime();
 }
+function checklistStats(sec) {
+  const base = CHECKLIST[sec].flatMap(([, list]) => list), mine = state.weekly.c.filter(x => x.sec === sec && x.text);
+  return { all: base.length + mine.length, done: base.filter(([id]) => wTicked(sec, id)).length + mine.filter(x => wTicked(sec, x.id)).length };
+}
+/* The checklist card on Schedule (1.1 kept it in a panel swiped in from the right) */
 function renderWeekly() {
+  const wk = $("#weekly"); if (!wk) return;
   const row = (sec, id, label, custom) => `<li class="${custom ? "custom" : ""}"><label><input type="checkbox" data-w="${sec}:${id}"${wTicked(sec, id) ? " checked" : ""}>${custom
     ? `<input class="wtext" data-wedit="${id}" value="${esc(label)}" placeholder="Type your own item" aria-label="Your item">` : `<span>${esc(label)}</span>`}</label>${custom ? `<button class="wdel" data-wdel="${id}" aria-label="Remove item">×</button>` : ""}</li>`;
   const section = sec => {
     const mine = state.weekly.c.filter(x => x.sec === sec);
-    const all = CHECKLIST[sec].flatMap(([, list]) => list).length + mine.length;
-    const done = CHECKLIST[sec].flatMap(([, list]) => list).filter(([id]) => wTicked(sec, id)).length + mine.filter(x => wTicked(sec, x.id)).length;
-    return `<section class="wsec"><div class="wsechead"><h3>${sec === "daily" ? "Daily" : "Weekly"}</h3><span class="wcount">${done} / ${all}</span></div>
-      <p class="secsub">${resetNote(sec)}</p>
-      ${CHECKLIST[sec].map(([g, list]) => `<div class="group">${g}</div><ul>${list.map(([id, l]) => row(sec, id, l)).join("")}</ul>`).join("")}
-      ${mine.length ? `<div class="group">Your items</div><ul>${mine.map(x => row(sec, x.id, x.text, true)).join("")}</ul>` : ""}
-      <button class="wadd" data-wadd="${sec}" aria-label="Add a ${sec} item">+</button></section>`;
+    return `<div class="wsec"><div class="wsechead"><h3>${sec === "daily" ? "Daily" : "Weekly"}</h3><span class="wreset">resets in ${shortUntil(nextReset(sec))}</span></div>
+      <ul>${CHECKLIST[sec].flatMap(([, list]) => list).map(([id, l]) => row(sec, id, l)).join("")}${mine.map(x => row(sec, x.id, x.text, true)).join("")}</ul>
+      <button class="wadd" data-wadd="${sec}"><span aria-hidden="true">+</span>Add your own</button></div>`;
   };
-  $("#weekly").innerHTML = `<h2>Checklist</h2>${section("daily")}${section("weekly")}`;
-  checklistDot();
-}
-/* A small dot on the checklist button while anything for today or this week is left */
-function checklistDot() {
-  const left = ["daily", "weekly"].some(sec => CHECKLIST[sec].flatMap(([, l]) => l).some(([id]) => !wTicked(sec, id))
-    || state.weekly.c.some(x => x.sec === sec && x.text && !wTicked(sec, x.id)));
-  const b = $("#weeklyBtn"); if (b) b.classList.toggle("dot", left);
-  return left;
+  const d = checklistStats("daily"), w = checklistStats("weekly");
+  wk.innerHTML = `<div class="pchead"><span class="lbl">Checklist</span><span class="wcount">${d.done + w.done} of ${d.all + w.all} done</span></div>${section("daily")}${section("weekly")}`;
 }
 function bindWeekly() {
   const wk = $("#weekly");
   wk.addEventListener("change", e => {
     const k = e.target.dataset.w; if (!k) return;
     const sec = k.split(":")[0];
-    if (e.target.checked) { state.weekly.t[k] = periodKey(sec); blinkBuddy(); } else delete state.weekly.t[k];
-    save(); renderWeekly(); renderHome();
+    if (e.target.checked) { state.weekly.t[k] = periodKey(sec); blinkBuddy(e.target); } else delete state.weekly.t[k];
+    save(); renderWeekly();
   });
   wk.addEventListener("click", e => {
     const add = e.target.closest("[data-wadd]");
@@ -2397,15 +2437,12 @@ function bindWeekly() {
     else if (x) checklistSecret(x.text, x.sec);
   });
   wk.addEventListener("keydown", e => { if (e.target.matches(".wtext") && e.key === "Enter") e.target.blur(); });
-  setInterval(() => { if (weeklyOpen && !wk.contains(document.activeElement)) renderWeekly(); else checklistDot(); }, 60000);
-  checklistDot();
+  setInterval(() => { if (!wk.contains(document.activeElement)) renderWeekly(); }, 60000); // keeps "resets in" current
 }
 
 /* Android back button: close things before leaving the app */
 window.wrcBack = function () {
   if ($("#modal")) { closeModal(); return true; }
-  if (drawerOpen) { setDrawer(false); return true; }
-  if (weeklyOpen) { setWeekly(false); return true; }
   if (SUB) { closeSub(); return true; }
   const home = +S().startPage || 0;
   if (page !== home) { goPage(home, true); return true; }
@@ -2488,7 +2525,7 @@ let ducPanel = false;
 function ducatHTML() {
   const list = ducatSpares();
   let h = `<div class="ducats"><h4>Spare parts for Ducats</h4><p class="secsub">Parts from your last scan that belong to Primes you've mastered, minus any still needed for others. Untick anything you want to keep; trade the rest at a Relay's Ducat kiosk.</p>`;
-  if (!Object.keys(state.partCounts || {}).length) return h + `<p class="empty">Import a Parts recording under Profile › Import data to see what you can trade in.</p></div>`;
+  if (!Object.keys(state.partCounts || {}).length) return h + `<p class="empty">Import a Parts recording under You › Import data to see what you can trade in.</p></div>`;
   const opts = [["ducAZ", "A–Z"], ["ducHideSets", "Hide complete sets"], ["ducNear", "Nearly complete"]];
   const on = opts.filter(([k]) => S()[k]).length;
   h += `<div class="controls ducctl"><button class="chip ghost" data-ducall="1">Select all</button><button class="chip ghost" data-ducall="0">Select none</button>
@@ -2617,9 +2654,9 @@ applyDisplay();
 applyTheme();
 trackNav();
 runIntro();
-buildMain(); renderDrawer();
-bindEvents(); bindPages(); bindDrawerGesture(); bindWeekly(); bindPullRefresh(); bindUpArrow(); startHidden();
-page = +S().startPage; if (!(page >= 0 && page <= 4)) page = PG.home;
+buildMain(); renderWeekly();
+bindEvents(); bindPages(); bindWeekly(); bindPullRefresh(); bindUpArrow(); startHidden();
+page = +S().startPage; if (!(page >= 0 && page <= 3)) page = PG.home;
 requestAnimationFrame(() => goPage(page, false));
 loadCachedLive();
 loadData().then(loadLive);

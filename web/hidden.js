@@ -13,7 +13,7 @@ const HIDDEN = [
 const FIRST_FOUR = ["stalker", "wally", "baro", "clem"];
 const IDLE_MS = 3 * 60 * 1000;         // Man in the Wall: untouched this long
 const STALKER_CHANCE = 1 / 50;          // per launch
-const SOUND_KEY = "wrc-secret-sound";   // the user's own sound file, kept on this phone only
+try { localStorage.removeItem("wrc-secret-sound"); } catch (e) {} // 1.2 dropped the secret sound: free the space it took
 
 const isUnlocked = id => !!(state.unlocked || {})[id];
 function unlockHidden(id) {
@@ -119,7 +119,7 @@ document.addEventListener("visibilitychange", () => { lastTouch = Date.now(); })
 const BUILDUP_MS = 60 * 1000;
 let wallyBusy = false;
 setInterval(() => {
-  if (wallyBusy || document.hidden || isUnlocked("wally") || document.getElementById("modal") || drawerOpen || weeklyOpen) return;
+  if (wallyBusy || document.hidden || isUnlocked("wally") || document.getElementById("modal") || settingsOpen()) return;
   const idle = Date.now() - lastTouch;
   if (idle > IDLE_MS) wallyArrives();
   else if (idle > IDLE_MS - BUILDUP_MS && Math.random() < 0.3) wrongness();
@@ -166,7 +166,6 @@ function wallyArrives() {
   }, 120);
   setTimeout(() => { // hard cut to black: the climax
     clearInterval(jit);
-    playSecretSound();
     buzz([0, 350]);
     el.classList.add("black");
     decay.cancel(); moved.forEach(a => a.cancel());
@@ -189,37 +188,10 @@ function scheduleTrace() { // faint flickers of static long after he's been foun
     scheduleTrace();
   }, (3 + Math.random() * 6) * 60 * 1000);
 }
-function playSecretSound() {
-  let src = null;
-  try { src = localStorage.getItem(SOUND_KEY); } catch (e) {}
-  if (!src) return;
-  try { if (native && native.isSilent && native.isSilent()) return; } catch (e) {}
-  try { const a = new Audio(src); a.volume = 1; a.play().catch(() => {}); } catch (e) {}
-}
-function soundRow() {
-  let has = false;
-  try { has = !!localStorage.getItem(SOUND_KEY); } catch (e) {}
-  return `<div class="drow"><span>Secret sound</span><span class="sndbtns">
-    <label class="chip" for="sndIn">${has ? "Change" : "Choose"}</label>${has ? `<button class="chip ghost" id="sndClear">Clear</button>` : ""}
-    <input id="sndIn" type="file" accept="audio/*" hidden></span></div>
-    <p class="always">Optional. An audio file from your phone that plays at the peak of something hidden. It stays on this phone.</p>`;
-}
-function bindSoundPicker(dr) {
-  dr.addEventListener("change", e => {
-    if (e.target.id !== "sndIn" || !e.target.files[0]) return;
-    const f = e.target.files[0];
-    if (f.size > 3 * 1024 * 1024) { alertNote("That file is over 3 MB. Pick a shorter clip."); return; }
-    const r = new FileReader();
-    r.onload = () => { try { localStorage.setItem(SOUND_KEY, r.result); } catch (err) { alertNote("Couldn't save that file on this phone."); } renderDrawer(); };
-    r.readAsDataURL(f);
-  });
-  dr.addEventListener("click", e => { if (e.target.id === "sndClear") { try { localStorage.removeItem(SOUND_KEY); } catch (err) {} renderDrawer(); } });
-}
-function alertNote(t) { const m = document.getElementById("codeMsg"); if (m) { m.className = "codemsg bad"; m.textContent = t; } }
 
-/* ---------- Baro: visit Rotating while he's here ---------- */
+/* ---------- Baro: open his Void Trader tile while he's here ---------- */
 function checkBaro() {
-  if (isUnlocked("baro") || page !== PG.vendors || !LIVE || !LIVE.baro) return;
+  if (isUnlocked("baro") || !(typeof subIs === "function" && subIs("vendor") && SUB.arg === "baro") || !LIVE || !LIVE.baro) return;
   if (baroHere(LIVE.baro)) {
     if (unlockHidden("baro")) secretPop("pop-baro", "A gift from the Void Trader", "<p>Baro Ki'Teer noticed you browsing his wares, and left something gilded behind.</p><p>Baro Ki'Teer theme unlocked.</p>", "Accept");
   }
