@@ -26,27 +26,22 @@
 <main class="pages" id="pages">
   <section class="page" id="pg-profile"><div class="wrap" id="profile"></div></section>
   <section class="page" id="pg-coll"><div class="wrap" id="main"></div></section>
-  <section class="page" id="pg-home"><div class="wrap" id="home"></div></section>
   <section class="page" id="pg-relics"><div class="wrap" id="runs"></div></section>
-  <section class="page" id="pg-vendors"><div class="wrap" id="rotating"></div></section>
+  <section class="page" id="pg-home"><div class="wrap"><div id="home"></div><section class="pcard wcard" id="weekly" aria-label="Checklist"></section><div id="homeB"></div></div></section>
 </main>
 
 <section class="subpage" id="sub" aria-hidden="true">
-  <div class="subhead"><button class="iconbtn subback" id="subBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><h1 id="subTitle"></h1></div>
+  <div class="subhead"><button class="iconbtn subback" id="subBack" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><h1 id="subTitle"></h1><span class="subact" id="subAct"></span></div>
   <div class="subbody" id="subBody"><div class="wrap" id="subWrap"></div></div>
 </section>
 
 <nav class="bnav" id="bnav" aria-label="Pages">
-  <button data-page="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Profile</span></button>
+  <button data-page="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>You</span></button>
   <button data-page="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg><span>Collection</span></button>
-  <button data-page="2" id="homeTab"><span class="ico-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><span class="ico-focus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span><span class="lbl-home">Home</span><span class="lbl-focus">Focus</span></button>
-  <button data-page="3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 12 12 21 4 12z"/><path d="M12 8 16 12 12 16 8 12z"/></svg><span>Relics</span></button>
-  <button data-page="4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span>Vendors</span></button>
+  <button data-page="2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 20 12 12 21 4 12z"/><path d="M12 8 16 12 12 16 8 12z"/></svg><span>Relics</span></button>
+  <button data-page="3" id="homeTab"><span class="ico-home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><span class="ico-focus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span><span class="lbl-home">Schedule</span><span class="lbl-focus">Focus</span></button>
 </nav>
 
-<div class="scrim" id="scrim"></div>
-<aside class="drawer" id="drawer" aria-label="Menu"></aside>
-<aside class="wpanel" id="weekly" aria-label="Checklist"></aside>
 <div id="modalRoot"></div>
 
 <script src="secrets.js"></script>

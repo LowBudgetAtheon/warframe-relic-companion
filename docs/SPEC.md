@@ -29,7 +29,19 @@ This is the agreed plan for the Android app. Everything here was settled with th
 ## User data
 
 - All ticks, stars, mastered flags, settings and dismissed alerts are saved on the device. Closing the app keeps them, and each person's phone has its own progress.
-- **Backup code:** copy a short code out and paste it back in to restore progress on a new phone. It lives at the bottom of the side menu.
+- **Backup code:** copy a short code out and paste it back in to restore progress on a new phone. It lives under You › Backup and codes.
+
+## Layout as of version 1.2
+
+This replaces the four swipe pages and the side menu described further down, which are kept for history.
+
+- A bottom bar with four tabs, left to right: **You**, **Collection**, **Relics**, **Schedule**. The app opens on Schedule unless the start page is changed in Settings.
+- **You:** Mastery Rank, then Inventory, Foundry, Trade chat shortcuts and Import data, then Settings and Backup and codes (each its own page). The tour's **?** sits at the top of Settings. Dev tools appears on Backup and codes once its code is entered.
+- **Collection:** everything that counts toward mastery, with All above Base and Prime, a Favorites filter and category chips.
+- **Relics:** Normal / Steel Path, every active fissure, High value relics and Every missing part.
+- **Schedule:** Focus mode, a row of "Live now" vendor tiles (Void Trader, Darvo's Deal, Teshin, Steel Path Circuit, Varzia; each opens its own page), the daily and weekly checklist, fissures for your favorites, and Favorites. While a Focus run is going, the Schedule tab turns into Focus.
+- Starred items are called **Favorites** everywhere.
+- There is no secret sound: the Man in the Wall unlock is visual only.
 
 ## Navigation: four swipeable pages, left to right
 
